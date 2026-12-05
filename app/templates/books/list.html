@@ -58,7 +58,7 @@
     </div>
 
     {% if stats and books %}
-    <dl class="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle sm:grid-cols-3">
+    <dl class="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle lg:grid-cols-4">
         <div class="bg-surface px-5 py-4">
             <dt class="text-xs font-medium uppercase tracking-wider">Books read</dt>
             <dd class="mt-1 font-serif text-3xl font-semibold text-text-primary">{{ stats.finished }}</dd>
@@ -69,12 +69,26 @@
                 {% if stats.avg_rating %}{{ "%.1f"|format(stats.avg_rating) }}<svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5 text-star"><path d="M10 1.5l2.6 5.3 5.9.8-4.2 4.1 1 5.8L10 14.9l-5.3 2.6 1-5.8-4.2-4.1 5.9-.8z"/></svg>{% else %}&mdash;{% endif %}
             </dd>
         </div>
-        <div class="col-span-2 bg-surface px-5 py-4 min-w-0 sm:col-span-1">
+        <div class="bg-surface px-5 py-4 min-w-0">
             <dt class="text-xs font-medium uppercase tracking-wider">Club favourite</dt>
             <dd class="mt-1.5 min-w-0">
                 {% if stats.top_rated %}
                     <a href="{{ url_for('books.book_detail', book_id=stats.top_rated.id) }}" class="block truncate font-serif text-lg font-semibold italic text-text-primary hover:text-accent">{{ stats.top_rated.name }}</a>
                     <span class="text-xs">{{ "%.1f"|format(stats.top_rated.average_rating) }} average</span>
+                {% else %}<span class="font-serif text-3xl font-semibold text-text-primary">&mdash;</span>{% endif %}
+            </dd>
+        </div>
+        <div class="bg-surface px-5 py-4 min-w-0">
+            <dt class="text-xs font-medium uppercase tracking-wider">Next to pick</dt>
+            <dd class="mt-1.5 min-w-0">
+                {% if stats.next_to_pick %}
+                    <a href="{{ url_for('members.index') }}#rotation" class="flex items-center gap-2.5 min-w-0 group/pick">
+                        {{ avatar(stats.next_to_pick, "h-9 w-9 text-sm") }}
+                        <span class="min-w-0">
+                            <span class="block truncate font-medium text-text-primary group-hover/pick:text-accent">{{ stats.next_to_pick.display_name }}</span>
+                            <span class="text-xs">see the rotation</span>
+                        </span>
+                    </a>
                 {% else %}<span class="font-serif text-3xl font-semibold text-text-primary">&mdash;</span>{% endif %}
             </dd>
         </div>
@@ -127,6 +141,15 @@
                     {% endif %}
                     {% if book.reading_start_date %}<span>Started {{ book.reading_start_date|nice_date }}</span>{% endif %}
                 </div>
+                {% set meeting = book.next_meeting %}
+                {% if meeting %}
+                    <div class="mt-5 inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full bg-surface/70 px-4 py-2 text-sm sm:justify-start">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 text-accent"><path fill-rule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clip-rule="evenodd"/></svg>
+                        <span class="font-semibold text-accent">{{ meeting.starts_at|countdown }}</span>
+                        <span class="text-text-primary">{{ meeting.starts_at|meeting_time }}</span>
+                        {% if meeting.location %}<span>&middot; {{ meeting.location }}</span>{% endif %}
+                    </div>
+                {% endif %}
                 <span class="mt-8 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
                     Open the book
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 transition-transform group-hover:translate-x-1"><path fill-rule="evenodd" d="M3 10a.75.75 0 01.75-.75h10.638L10.23 5.29a.75.75 0 111.04-1.08l5.5 5.25a.75.75 0 010 1.08l-5.5 5.25a.75.75 0 11-1.04-1.08l4.158-3.96H3.75A.75.75 0 013 10z" clip-rule="evenodd"/></svg>
@@ -157,11 +180,17 @@
         {% for year, year_books in sections.history %}
             {% set finished_n = year_books|selectattr("is_finished")|list|length %}
             <section class="mb-12">
-                <div class="mb-5 flex items-baseline gap-4">
+                <div class="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
                     <h3 class="font-serif text-4xl font-semibold italic tracking-tight text-text-primary/90">{{ year or "Undated" }}</h3>
                     <p class="text-sm">
                         {{ finished_n }} finished{% if year_books|length > finished_n %} &middot; {{ year_books|length - finished_n }} abandoned{% endif %}
                     </p>
+                    {% if year %}
+                        <a href="{{ url_for('books.year_in_review', year=year) }}" class="ml-auto inline-flex items-center gap-1 py-1 text-sm font-semibold text-accent hover:underline">
+                            Year in review
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path fill-rule="evenodd" d="M3 10a.75.75 0 01.75-.75h10.638L10.23 5.29a.75.75 0 111.04-1.08l5.5 5.25a.75.75 0 010 1.08l-5.5 5.25a.75.75 0 11-1.04-1.08l4.158-3.96H3.75A.75.75 0 013 10z" clip-rule="evenodd"/></svg>
+                        </a>
+                    {% endif %}
                 </div>
                 <div class="shelf">
                     {% for book in year_books %}{{ book_spine(book) }}{% endfor %}

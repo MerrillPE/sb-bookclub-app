@@ -46,6 +46,24 @@ def create_app(test_config=None):
         # raises ValueError on Windows.
         return f"{value:%b} {value.day}, {value.year}" if value else ""
 
+    @app.template_filter("meeting_time")
+    def meeting_time(value):
+        # "Thu, Oct 9 \u00b7 7:00 PM" -- portable (no %-d / %-I, see nice_date above).
+        return f"{value:%a}, {value:%b} {value.day} \u00b7 {value.hour % 12 or 12}:{value:%M} {value:%p}"
+
+    @app.template_filter("countdown")
+    def countdown(value):
+        # Relative day label for a club wall-clock datetime (see club_time.club_now).
+        from app.club_time import club_now
+        days = (value.date() - club_now().date()).days
+        if days == 0:
+            return "Today"
+        if days == 1:
+            return "Tomorrow"
+        if days > 1:
+            return f"In {days} days"
+        return "Yesterday" if days == -1 else f"{-days} days ago"
+
     @app.template_filter("title_seed")
     def title_seed(value):
         # Stable per-title number used to pick a generated cover/spine's colour and size.

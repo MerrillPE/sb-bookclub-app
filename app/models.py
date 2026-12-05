@@ -5,6 +5,7 @@ import secrets
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 
+from app.club_time import club_now
 from app.extensions import db, login_manager
 from app.invite_words import INVITE_WORDS
 
@@ -130,6 +131,10 @@ class Book(db.Model):
     added_by = db.relationship("Member", foreign_keys=[added_by_id])
     picked_by = db.relationship("Member", foreign_keys=[picked_by_id])
     ratings = db.relationship("Rating", back_populates="book")
+    # Meetings are scheduling data, not reading history, so they go with the book on delete;
+    # quotes are member-contributed history like ratings, so delete_book() refuses instead.
+    meetings = db.relationship("Meeting", back_populates="book", order_by="Meeting.starts_at", cascade="all, delete-orphan")
+    quotes = db.relationship("Quote", back_populates="book", order_by="Quote.created_at")
 
     @property
     def average_rating(self):
@@ -140,6 +145,18 @@ class Book(db.Model):
     @property
     def status_label(self):
         return self.status.value.replace("_", " ").title()
+
+    @property
+    def upcoming_meetings(self):
+        # A meeting stays "upcoming" for a few hours after it starts, so tonight's meeting
+        # doesn't vanish from the page the moment it begins.
+        cutoff = club_now() - timedelta(hours=3)
+        return [m for m in self.meetings if m.starts_at >= cutoff]
+
+    @property
+    def next_meeting(self):
+        upcoming = self.upcoming_meetings
+        return upcoming[0] if upcoming else None
 
     @property
     def is_finished(self):
@@ -166,5 +183,45 @@ class Rating(db.Model):
     
     def __repr__(self):
         return f"<Rating member={self.member_id} book={self.book_id} score={self.score}>"
+
+
+class Meeting(db.Model):
+    """A club meeting to discuss a book.
+
+    Unlike the other timestamp columns in this file (naive *UTC*, see _naive_utcnow),
+    starts_at is a naive *wall-clock* time in the club's own timezone -- "Thursday 7pm" is
+    what members type and expect to see back, whatever timezone the server runs in. Compare
+    it against app.club_time.club_now(), never _naive_utcnow().
+    """
+    id = db.Column(db.Integer, primary_key=True)
+    book_id = db.Column(db.Integer, db.ForeignKey("book.id"), nullable=False)
+    starts_at = db.Column(db.DateTime, nullable=False)
+    location = db.Column(db.String(200))
+    notes = db.Column(db.String(500))
+    created_by_id = db.Column(db.Integer, db.ForeignKey("member.id"), nullable=False)
+    created_at = db.Column(db.DateTime, default=_naive_utcnow)
+
+    book = db.relationship("Book", back_populates="meetings")
+    created_by = db.relationship("Member")
+
+    def __repr__(self):
+        return f"<Meeting book={self.book_id} starts_at={self.starts_at}>"
+
+
+class Quote(db.Model):
+    """A favourite passage a member saved from a book."""
+    id = db.Column(db.Integer, primary_key=True)
+    book_id = db.Column(db.Integer, db.ForeignKey("book.id"), nullable=False)
+    member_id = db.Column(db.Integer, db.ForeignKey("member.id"), nullable=False)
+    text = db.Column(db.String(500), nullable=False)
+    page = db.Column(db.String(20))  # free text: "42", "ch. 3", "p. 101-102"
+    created_at = db.Column(db.DateTime, default=_naive_utcnow)
+
+    book = db.relationship("Book", back_populates="quotes")
+    member = db.relationship("Member")
+
+    def __repr__(self):
+        return f"<Quote book={self.book_id} member={self.member_id}>"
+
     
 #TODO: Add meeting object to track meeting dates associated with given book

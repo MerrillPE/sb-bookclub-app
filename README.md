@@ -21,6 +21,7 @@ SECRET_KEY=<a random value, see below>
 FLASK_APP=run.py
 FLASK_DEBUG=1
 ```
+(Optional: `CLUB_TIMEZONE=<IANA timezone>` if the club doesn't meet in US Pacific time — used to tell upcoming meetings from past ones.)
 Generate a real `SECRET_KEY` rather than typing one by hand:
 ```
 python3 -c "import secrets; print(secrets.token_hex(32))"
