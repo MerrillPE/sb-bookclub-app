@@ -1,12 +1,11 @@
 from datetime import date
 
-from flask import Blueprint, flash, redirect, render_template, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from flask_login import current_user, login_required
-from sqlalchemy import func
 
 from app.extensions import db
-from app.members.forms import ProfileForm
+from app.members.forms import DisplayNameForm
 from app.models import Book, Member, Quote
 from app.rotation import pick_rotation
 
@@ -47,10 +46,23 @@ def index():
     return render_template("members/index.html", cards=cards, rotation=pick_rotation())
 
 
-@bp.route("/<int:member_id>")
+@bp.route("/<int:member_id>", methods=["GET", "POST"])
 @login_required
 def profile(member_id):
     member = Member.query.filter_by(id=member_id, is_admin=False).first_or_404()
+
+    # Only your own profile gets the "Edit name" form.
+    form = None
+    if member.id == current_user.id:
+        form = DisplayNameForm(obj=member)
+        if form.validate_on_submit():
+            member.display_name = form.display_name.data
+            db.session.commit()
+            flash("Display name updated.", "success")
+            return redirect(url_for("members.profile", member_id=member.id))
+    elif request.method == "POST":
+        abort(403)
+
     picks = sorted(Book.query.filter_by(picked_by_id=member.id).all(), key=_by_reading_date, reverse=True)
     reviews = sorted(member.ratings, key=lambda r: (_by_reading_date(r.book), r.created_at), reverse=True)
     quotes = Quote.query.filter_by(member_id=member.id).order_by(Quote.created_at.desc()).all()
@@ -63,6 +75,7 @@ def profile(member_id):
     return render_template(
         "members/profile.html",
         member=member,
+        form=form,
         picks=picks,
         quotes=quotes,
         reviews=[(r, _others_average(r)) for r in reviews],
@@ -70,29 +83,3 @@ def profile(member_id):
         picks_avg=sum(rated_picks) / len(rated_picks) if rated_picks else None,
         taste_delta=sum(deltas) / len(deltas) if deltas else None,
     )
-
-
-@bp.route("/me/edit", methods=["GET", "POST"])
-@login_required
-def edit_profile():
-    """Lets anyone -- admins included -- change their own display name (it defaults to the
-    username at registration). Usernames stay fixed; they're the login identifier."""
-    form = ProfileForm(obj=current_user)
-    if form.validate_on_submit():
-        name = form.display_name.data.strip()
-        # display_name has a DB unique constraint; check case-insensitively up front so two
-        # members can't end up as "Maya" and "maya", and so the user gets a form error rather
-        # than an IntegrityError.
-        taken = Member.query.filter(func.lower(Member.display_name) == name.lower(), Member.id != current_user.id).first()
-        if not name:
-            form.display_name.errors.append("Display name can't be blank.")
-        elif taken:
-            form.display_name.errors.append("Another member already uses that name.")
-        else:
-            current_user.display_name = name
-            db.session.commit()
-            flash("Profile updated.", "success")
-            if current_user.is_admin:
-                return redirect(url_for("books.index"))
-            return redirect(url_for("members.profile", member_id=current_user.id))
-    return render_template("members/edit.html", form=form)

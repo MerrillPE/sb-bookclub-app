@@ -1,7 +1,7 @@
 """Add meeting and quote models
 
 Revision ID: 16750b267add
-Revises: 33b3d0c2902d
+Revises: b5df0559156b
 Create Date: 2026-09-26 21:45:02.743450
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = '16750b267add'
-down_revision = '33b3d0c2902d'
+down_revision = 'b5df0559156b'
 branch_labels = None
 depends_on = None
 

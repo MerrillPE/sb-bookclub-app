@@ -270,7 +270,7 @@ def add_book():
 @bp.route("/<int:book_id>", methods=["GET", "POST"])
 @login_required
 def book_detail(book_id):
-    book = Book.query.get_or_404(book_id)
+    book = db.get_or_404(Book, book_id)
     ordered_books = _sort_books(Book.query.all(), "start_date")
     idx = next(i for i, b in enumerate(ordered_books) if b.id == book_id)
     newer_book = ordered_books[idx - 1] if idx > 0 else None
@@ -328,7 +328,7 @@ def book_detail(book_id):
 @bp.route("/<int:book_id>/edit", methods=["GET", "POST"])
 @login_required
 def edit_book(book_id):
-    book = Book.query.get_or_404(book_id)
+    book = db.get_or_404(Book, book_id)
     if not _can_manage(book):
         abort(403)
 
@@ -361,7 +361,7 @@ def edit_book(book_id):
 def delete_book(book_id):
     if not DeleteForm().validate_on_submit():
         abort(400)
-    book = Book.query.get_or_404(book_id)
+    book = db.get_or_404(Book, book_id)
     if not _can_manage(book):
         abort(403)
     if book.ratings or book.quotes:
@@ -397,7 +397,7 @@ def _flash_form_errors(form):
 @bp.route("/<int:book_id>/meetings", methods=["POST"])
 @login_required
 def add_meeting(book_id):
-    book = Book.query.get_or_404(book_id)
+    book = db.get_or_404(Book, book_id)
     if not _can_manage(book):
         abort(403)
     form = MeetingForm()
@@ -421,7 +421,7 @@ def add_meeting(book_id):
 def delete_meeting(meeting_id):
     if not DeleteForm().validate_on_submit():
         abort(400)
-    meeting = Meeting.query.get_or_404(meeting_id)
+    meeting = db.get_or_404(Meeting, meeting_id)
     book_id = meeting.book_id
     if not _can_manage(meeting.book):
         abort(403)
@@ -460,7 +460,7 @@ def meeting_ics(meeting_id):
     time in whatever calendar app opens it -- right for a club that meets in one place, and it
     avoids shipping a VTIMEZONE block that some clients (Outlook) are picky about.
     """
-    meeting = Meeting.query.get_or_404(meeting_id)
+    meeting = db.get_or_404(Meeting, meeting_id)
     book = meeting.book
     description = f"Discussing {book.name} by {book.author}."
     if meeting.notes:
@@ -496,7 +496,7 @@ def meeting_ics(meeting_id):
 @bp.route("/<int:book_id>/quotes", methods=["POST"])
 @login_required
 def add_quote(book_id):
-    book = Book.query.get_or_404(book_id)
+    book = db.get_or_404(Book, book_id)
     form = QuoteForm()
     if form.validate_on_submit():
         db.session.add(Quote(
@@ -517,7 +517,7 @@ def add_quote(book_id):
 def delete_quote(quote_id):
     if not DeleteForm().validate_on_submit():
         abort(400)
-    quote = Quote.query.get_or_404(quote_id)
+    quote = db.get_or_404(Quote, quote_id)
     # Whoever saved it, or an admin -- same shape as book edit/delete permissions.
     if quote.member_id != current_user.id and not current_user.is_admin:
         abort(403)

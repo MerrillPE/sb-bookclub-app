@@ -74,7 +74,6 @@
                                     {% if not current_user.is_admin %}
                                         <a href="{{ url_for('members.profile', member_id=current_user.id) }}" class="block px-4 py-2.5 text-sm hover:bg-surface-muted hover:text-text-primary">Your profile</a>
                                     {% endif %}
-                                    <a href="{{ url_for('members.edit_profile') }}" class="block px-4 py-2.5 text-sm hover:bg-surface-muted hover:text-text-primary">Edit profile</a>
                                     {% if current_user.is_admin %}
                                         <a href="{{ url_for('admin.invites') }}" class="block px-4 py-2.5 text-sm hover:bg-surface-muted hover:text-text-primary">Manage invites</a>
                                         <a href="{{ url_for('admin.members') }}" class="block px-4 py-2.5 text-sm hover:bg-surface-muted hover:text-text-primary">Manage members</a>
