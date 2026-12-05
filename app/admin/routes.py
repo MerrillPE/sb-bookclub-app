@@ -2,14 +2,15 @@ from datetime import datetime, timezone
 from functools import wraps
 
 from flask import (
-    Blueprint, abort, flash, redirect, render_template, url_for
+    Blueprint, abort, flash, redirect, render_template, request, url_for
 )
 
 from flask_login import login_required, current_user
 
-from app.models import Invite, Member, PasswordReset
+from app.bylaws import DEFAULT_BYLAWS_TEXT
+from app.models import BylawsRevision, Invite, Member, PasswordReset
 from app.extensions import db
-from app.admin.forms import CreateInviteForm, RevokeInviteForm, GenerateResetForm
+from app.admin.forms import BylawsForm, CreateInviteForm, RevokeInviteForm, GenerateResetForm
 
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -91,3 +92,39 @@ def generate_reset(member_id):
     PasswordReset.create(member)
     flash(f"Reset link generated for {member.display_name}.", "success")
     return redirect(url_for("admin.members"))
+
+
+@bp.route("/bylaws", methods=["GET", "POST"])
+@login_required
+@admin_required
+def bylaws():
+    current = BylawsRevision.latest()
+    current_text = current.text if current else DEFAULT_BYLAWS_TEXT
+    form = BylawsForm()
+
+    if form.validate_on_submit():
+        text = _normalise(form.text.data)
+        if current and text == current.text:
+            flash("No changes to save.", "success")
+        else:
+            db.session.add(BylawsRevision(text=text, created_by_id=current_user.id))
+            db.session.commit()
+            flash("Bylaws updated.", "success")
+        return redirect(url_for("bylaws"))
+
+    if request.method == "GET":
+        # ?revision=<id> loads an older version into the editor (nothing is saved until Save).
+        loaded = None
+        if request.args.get("revision", type=int):
+            loaded = BylawsRevision.query.get_or_404(request.args.get("revision", type=int))
+        form.text.data = loaded.text if loaded else current_text
+    else:
+        loaded = None
+
+    revisions = BylawsRevision.query.order_by(BylawsRevision.created_at.desc(), BylawsRevision.id.desc()).limit(20).all()
+    return render_template("admin/bylaws.html", form=form, revisions=revisions, current=current, loaded=loaded)
+
+
+def _normalise(text):
+    # Normalise Windows line endings from the textarea so "unchanged" compares honestly.
+    return text.replace("\r\n", "\n").strip() + "\n"

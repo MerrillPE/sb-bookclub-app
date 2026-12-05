@@ -33,6 +33,7 @@
                             ("members.index", "Members", request.endpoint in ("members.index", "members.profile")),
                             ("books.year_in_review", "Year in review", request.endpoint == "books.year_in_review"),
                             ("books.quotes", "Quotes", request.endpoint == "books.quotes"),
+                            ("bylaws", "Bylaws", request.endpoint == "bylaws"),
                         ] %}
                         <div class="hidden md:flex items-center gap-6">
                             {% for endpoint, label, active in nav_links %}

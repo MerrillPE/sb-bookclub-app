@@ -1,7 +1,7 @@
 import os
-from flask import Flask, redirect, url_for
+from flask import Flask, redirect, render_template, url_for
 
-from flask_login import current_user
+from flask_login import current_user, login_required
 
 from app.extensions import db, migrate, login_manager
 from app.config import Config
@@ -27,7 +27,18 @@ def create_app(test_config=None):
         if current_user.is_authenticated:
             return redirect(url_for("books.index"))
         return redirect(url_for("auth.login"))
-    
+
+    @app.route("/bylaws")
+    @login_required
+    def bylaws():
+        # Admin-editable (/admin/bylaws); the newest BylawsRevision is the current text, falling
+        # back to the built-in draft until an admin saves for the first time.
+        from app.bylaws import DEFAULT_BYLAWS_TEXT, parse_bylaws
+        from app.models import BylawsRevision
+        current = BylawsRevision.latest()
+        preamble, articles = parse_bylaws(current.text if current else DEFAULT_BYLAWS_TEXT)
+        return render_template("bylaws.html", preamble=preamble, articles=articles, current=current)
+
     from app import auth
     app.register_blueprint(auth.bp)
     

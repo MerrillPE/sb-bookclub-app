@@ -223,5 +223,23 @@ class Quote(db.Model):
     def __repr__(self):
         return f"<Quote book={self.book_id} member={self.member_id}>"
 
+
+class BylawsRevision(db.Model):
+    """One saved version of the club bylaws (full text, see app/bylaws.py for the format).
+    Never updated in place -- each admin save adds a row, so the newest row is the current
+    bylaws and older rows are the amendment history."""
+    id = db.Column(db.Integer, primary_key=True)
+    text = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=_naive_utcnow, nullable=False)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("member.id"), nullable=False)
+
+    created_by = db.relationship("Member")
+
+    @staticmethod
+    def latest():
+        return BylawsRevision.query.order_by(BylawsRevision.created_at.desc(), BylawsRevision.id.desc()).first()
+
+    def __repr__(self):
+        return f"<BylawsRevision {self.id} by={self.created_by_id}>"
     
 #TODO: Add meeting object to track meeting dates associated with given book
