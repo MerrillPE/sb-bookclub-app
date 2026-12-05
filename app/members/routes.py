@@ -6,7 +6,8 @@ from flask_login import current_user, login_required
 
 from app.extensions import db
 from app.members.forms import DisplayNameForm
-from app.models import Book, Member
+from app.models import Book, Member, Quote
+from app.rotation import pick_rotation
 
 
 bp = Blueprint("members", __name__, url_prefix="/members")
@@ -42,7 +43,7 @@ def index():
             "review_count": len(scores),
             "avg_given": sum(scores) / len(scores) if scores else None,
         })
-    return render_template("members/index.html", cards=cards)
+    return render_template("members/index.html", cards=cards, rotation=pick_rotation())
 
 
 @bp.route("/<int:member_id>", methods=["GET", "POST"])
@@ -64,6 +65,7 @@ def profile(member_id):
 
     picks = sorted(Book.query.filter_by(picked_by_id=member.id).all(), key=_by_reading_date, reverse=True)
     reviews = sorted(member.ratings, key=lambda r: (_by_reading_date(r.book), r.created_at), reverse=True)
+    quotes = Quote.query.filter_by(member_id=member.id).order_by(Quote.created_at.desc()).all()
 
     scores = [r.score for r in reviews]
     rated_picks = [b.average_rating for b in picks if b.average_rating is not None]
@@ -75,6 +77,7 @@ def profile(member_id):
         member=member,
         form=form,
         picks=picks,
+        quotes=quotes,
         reviews=[(r, _others_average(r)) for r in reviews],
         avg_given=sum(scores) / len(scores) if scores else None,
         picks_avg=sum(rated_picks) / len(rated_picks) if rated_picks else None,

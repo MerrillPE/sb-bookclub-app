@@ -1,19 +1,22 @@
 import os
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+from itertools import combinations
+from statistics import pstdev
 
 import requests
 from flask import (
-    Blueprint, abort, current_app, flash, jsonify, redirect, render_template,
+    Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template,
     request, url_for
 )
 
 from flask_login import login_required, current_user
 
-from app.models import Book, Rating, Member, BookStatus
+from app.models import Book, Rating, Member, BookStatus, Meeting, Quote
 from app.extensions import db
-from app.books.forms import BookForm, RatingForm, DeleteForm
+from app.books.forms import BookForm, RatingForm, DeleteForm, MeetingForm, QuoteForm
+from app.rotation import pick_rotation
 
 
 bp = Blueprint("books", __name__, url_prefix="/books")
@@ -100,6 +103,8 @@ def index():
     view = request.args.get("view", "shelf")
     if sort == "reading_first" and not status_filter and view != "grid":
         stats = _club_stats(all_books)
+        rotation = pick_rotation()
+        stats["next_to_pick"] = rotation[0][0] if rotation else None
         sections = {
             "current": [b for b in all_books if b.status == BookStatus.CURRENTLY_READING],
             "up_next": [b for b in all_books if b.status == BookStatus.TO_BE_READ],
@@ -306,6 +311,9 @@ def book_detail(book_id):
     return render_template(
         "books/detail.html",
         book=book,
+        can_manage=_can_manage(book),
+        meeting_form=MeetingForm(),
+        quote_form=QuoteForm(),
         distribution=distribution,
         unrated_members=unrated_members,
         rated_member_count=rated_member_count,
@@ -356,8 +364,8 @@ def delete_book(book_id):
     book = db.get_or_404(Book, book_id)
     if not _can_manage(book):
         abort(403)
-    if book.ratings:
-        flash("Can't delete a book that has ratings", "error")
+    if book.ratings or book.quotes:
+        flash("Can't delete a book that has ratings or saved quotes", "error")
         return redirect(url_for("books.book_detail", book_id=book.id))
     name = book.name  # read before commit -- the deleted instance is expired afterwards
     db.session.delete(book)
@@ -376,3 +384,250 @@ def delete_rating(book_id):
     db.session.commit()
     flash("Your rating was deleted.", "success")
     return redirect(url_for("books.book_detail", book_id=book_id))
+
+
+def _flash_form_errors(form):
+    for errors in form.errors.values():
+        for error in errors:
+            flash(error, "error")
+
+
+# ---------- Meetings ----------
+
+@bp.route("/<int:book_id>/meetings", methods=["POST"])
+@login_required
+def add_meeting(book_id):
+    book = db.get_or_404(Book, book_id)
+    if not _can_manage(book):
+        abort(403)
+    form = MeetingForm()
+    if form.validate_on_submit():
+        db.session.add(Meeting(
+            book_id=book.id,
+            starts_at=form.starts_at.data,
+            location=form.location.data or None,
+            notes=form.notes.data or None,
+            created_by_id=current_user.id,
+        ))
+        db.session.commit()
+        flash("Meeting added.", "success")
+    else:
+        _flash_form_errors(form)
+    return redirect(url_for("books.book_detail", book_id=book.id, _anchor="meetings"))
+
+
+@bp.route("/meetings/<int:meeting_id>/delete", methods=["POST"])
+@login_required
+def delete_meeting(meeting_id):
+    if not DeleteForm().validate_on_submit():
+        abort(400)
+    meeting = db.get_or_404(Meeting, meeting_id)
+    book_id = meeting.book_id
+    if not _can_manage(meeting.book):
+        abort(403)
+    db.session.delete(meeting)
+    db.session.commit()
+    flash("Meeting removed.", "success")
+    return redirect(url_for("books.book_detail", book_id=book_id, _anchor="meetings"))
+
+
+def _ics_text(value):
+    # RFC 5545 TEXT escaping.
+    return (value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+            .replace("\r\n", "\\n").replace("\n", "\\n"))
+
+
+def _ics_fold(line):
+    # RFC 5545 wants content lines of at most 75 octets, continued with CRLF + a space.
+    encoded, chunks = line.encode("utf-8"), []
+    while len(encoded) > 75:
+        cut = 75 if not chunks else 74
+        while cut > 0 and (encoded[cut] & 0xC0) == 0x80:  # don't split a UTF-8 sequence
+            cut -= 1
+        chunks.append(encoded[:cut])
+        encoded = encoded[cut:]
+    chunks.append(encoded)
+    return b"\r\n ".join(chunks).decode("utf-8")
+
+
+@bp.route("/meetings/<int:meeting_id>.ics")
+@login_required
+def meeting_ics(meeting_id):
+    """A single-event calendar file for "Add to calendar".
+
+    DTSTART/DTEND are written as *floating* local times (no TZID, no Z): Meeting.starts_at is
+    a wall-clock time in the club's timezone, and a floating time shows at that same wall-clock
+    time in whatever calendar app opens it -- right for a club that meets in one place, and it
+    avoids shipping a VTIMEZONE block that some clients (Outlook) are picky about.
+    """
+    meeting = db.get_or_404(Meeting, meeting_id)
+    book = meeting.book
+    description = f"Discussing {book.name} by {book.author}."
+    if meeting.notes:
+        description += "\n\n" + meeting.notes
+    description += "\n\n" + url_for("books.book_detail", book_id=book.id, _external=True)
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Spine Busters Book Club//sb-bookclub-app//EN",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "BEGIN:VEVENT",
+        f"UID:meeting-{meeting.id}@sb-bookclub-app",
+        f"DTSTAMP:{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}",
+        f"DTSTART:{meeting.starts_at:%Y%m%dT%H%M%S}",
+        f"DTEND:{meeting.starts_at + timedelta(hours=2):%Y%m%dT%H%M%S}",
+        f"SUMMARY:{_ics_text('Book club: ' + book.name)}",
+        f"DESCRIPTION:{_ics_text(description)}",
+    ]
+    if meeting.location:
+        lines.append(f"LOCATION:{_ics_text(meeting.location)}")
+    lines += ["END:VEVENT", "END:VCALENDAR"]
+    body = "\r\n".join(_ics_fold(line) for line in lines) + "\r\n"
+    return Response(
+        body,
+        mimetype="text/calendar",
+        headers={"Content-Disposition": f'attachment; filename="book-club-{meeting.starts_at:%Y-%m-%d}.ics"'},
+    )
+
+
+# ---------- Quotes ----------
+
+@bp.route("/<int:book_id>/quotes", methods=["POST"])
+@login_required
+def add_quote(book_id):
+    book = db.get_or_404(Book, book_id)
+    form = QuoteForm()
+    if form.validate_on_submit():
+        db.session.add(Quote(
+            book_id=book.id,
+            member_id=current_user.id,
+            text=form.text.data.strip(),
+            page=(form.page.data or "").strip() or None,
+        ))
+        db.session.commit()
+        flash("Quote saved.", "success")
+    else:
+        _flash_form_errors(form)
+    return redirect(url_for("books.book_detail", book_id=book.id, _anchor="quotes"))
+
+
+@bp.route("/quotes/<int:quote_id>/delete", methods=["POST"])
+@login_required
+def delete_quote(quote_id):
+    if not DeleteForm().validate_on_submit():
+        abort(400)
+    quote = db.get_or_404(Quote, quote_id)
+    # Whoever saved it, or an admin -- same shape as book edit/delete permissions.
+    if quote.member_id != current_user.id and not current_user.is_admin:
+        abort(403)
+    book_id = quote.book_id
+    db.session.delete(quote)
+    db.session.commit()
+    flash("Quote removed.", "success")
+    # The club-wide quotes page posts back here too; only follow a same-site relative path.
+    next_url = request.form.get("next", "")
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        return redirect(next_url)
+    return redirect(url_for("books.book_detail", book_id=book_id, _anchor="quotes"))
+
+
+@bp.route("/quotes")
+@login_required
+def quotes():
+    all_quotes = Quote.query.order_by(Quote.created_at.desc()).all()
+    return render_template("books/quotes.html", quotes=all_quotes, delete_form=DeleteForm())
+
+
+# ---------- Year in review ----------
+
+def _review_years():
+    """Start years that have at least one finished or abandoned book, newest first -- the
+    same year a book is grouped under on the shelf page (_group_by_year)."""
+    books = Book.query.filter(Book.status.in_([BookStatus.FINISHED, BookStatus.ABANDONED])).all()
+    return sorted({b.reading_start_date.year for b in books if b.reading_start_date}, reverse=True)
+
+
+def _year_review(year):
+    books = [
+        b for b in Book.query.all()
+        if b.reading_start_date and b.reading_start_date.year == year
+        and b.status in (BookStatus.FINISHED, BookStatus.ABANDONED)
+    ]
+    finished = [b for b in books if b.is_finished]
+    rated = [b for b in finished if b.ratings]
+    by_avg = sorted(rated, key=lambda b: b.average_rating, reverse=True)
+
+    # Spread of opinion: population std-dev of the scores, only for books with 2+ ratings.
+    divisive = sorted(
+        ((b, pstdev([r.score for r in b.ratings])) for b in rated if len(b.ratings) >= 2),
+        key=lambda pair: pair[1], reverse=True,
+    )
+    divisive = [pair for pair in divisive if pair[1] > 0][:3]
+
+    # Per-member highlights -- members only, admin accounts aren't readers.
+    reviews = [r for b in finished for r in b.ratings if not r.member.is_admin]
+    by_member = {}
+    for r in reviews:
+        by_member.setdefault(r.member, []).append(r)
+    reviewers = sorted(
+        ({"member": m, "count": len(rs), "avg": sum(r.score for r in rs) / len(rs)} for m, rs in by_member.items()),
+        key=lambda row: (-row["count"], row["member"].display_name.lower()),
+    )
+    scored = [row for row in reviewers if row["count"] >= 2]
+    most_generous = max(scored, key=lambda row: row["avg"]) if scored else None
+    toughest_critic = min(scored, key=lambda row: row["avg"]) if len(scored) >= 2 else None
+
+    # Taste twins: for each member, the other member whose scores are closest on average
+    # (mean absolute difference) across the books they both rated this year -- 2+ shared books.
+    scores = {m: {r.book_id: r.score for r in rs} for m, rs in by_member.items()}
+    pair_diffs = {}
+    for a, b in combinations(scores, 2):
+        shared = scores[a].keys() & scores[b].keys()
+        if len(shared) >= 2:
+            pair_diffs[(a, b)] = (sum(abs(scores[a][k] - scores[b][k]) for k in shared) / len(shared), len(shared))
+    twins = []
+    for m in sorted(scores, key=lambda m: m.display_name.lower()):
+        candidates = [
+            (b if a == m else a, diff, n)
+            for (a, b), (diff, n) in pair_diffs.items() if m in (a, b)
+        ]
+        if candidates:
+            other, diff, n = min(candidates, key=lambda c: (c[1], -c[2], c[0].display_name.lower()))
+            twins.append({"member": m, "twin": other, "diff": diff, "shared": n})
+
+    picks = Counter(b.picked_by for b in books if b.picked_by and not b.picked_by.is_admin)
+    year_quotes = [q for b in books for q in b.quotes]
+
+    return {
+        "year": year,
+        "books": sorted(books, key=lambda b: b.reading_start_date),
+        "finished": finished,
+        "abandoned": [b for b in books if not b.is_finished],
+        "review_count": len(reviews),
+        "club_avg": sum(b.average_rating for b in rated) / len(rated) if rated else None,
+        "most_loved": by_avg[:3],
+        "toughest_read": by_avg[-1] if len(by_avg) >= 2 else None,
+        "divisive": divisive,
+        "reviewers": reviewers,
+        "most_generous": most_generous,
+        "toughest_critic": toughest_critic,
+        "twins": twins,
+        "picks": sorted(picks.items(), key=lambda kv: (-kv[1], kv[0].display_name.lower())),
+        "quote": max(year_quotes, key=lambda q: q.created_at) if year_quotes else None,
+        "quote_count": len(year_quotes),
+    }
+
+
+@bp.route("/year")
+@bp.route("/year/<int:year>")
+@login_required
+def year_in_review(year=None):
+    years = _review_years()
+    if year is None:
+        if not years:
+            return render_template("books/year.html", review=None, years=[])
+        return redirect(url_for("books.year_in_review", year=years[0]))
+    if year not in years:
+        abort(404)
+    return render_template("books/year.html", review=_year_review(year), years=years)

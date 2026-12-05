@@ -241,3 +241,37 @@
         {% endif %}
     </article>
 {% endmacro %}
+
+{# A saved passage. `show_book` adds the book's cover/title (club-wide quotes page, profiles);
+   `delete_form` + `viewer` (pass current_user -- imported macros can't see it) render a remove
+   button when the viewer saved the quote or is an admin; `next_url` is where to go afterwards. #}
+{% macro quote_card(quote, show_book=False, delete_form=None, viewer=None, next_url=None) %}
+    <figure class="card break-inside-avoid p-6">
+        {% if show_book %}
+            <a href="{{ url_for('books.book_detail', book_id=quote.book.id) }}" class="mb-4 flex items-center gap-3 group/book">
+                <span class="w-9 flex-none rounded-[2px] shadow-sm">{{ book_cover(quote.book) }}</span>
+                <span class="min-w-0">
+                    <span class="block truncate font-serif text-sm font-semibold text-text-primary group-hover/book:text-accent">{{ quote.book.name }}</span>
+                    <span class="block truncate text-xs">{{ quote.book.author }}</span>
+                </span>
+            </a>
+        {% endif %}
+        <blockquote class="relative pl-7 font-serif text-lg leading-relaxed text-text-primary sm:text-xl">
+            <span class="absolute -top-3 left-0 font-serif text-5xl leading-none text-accent/40" aria-hidden="true">&ldquo;</span>{{ quote.text }}
+        </blockquote>
+        <figcaption class="mt-4 flex flex-wrap items-center justify-between gap-2 pl-7 text-xs">
+            <span class="inline-flex items-center gap-2">
+                {% if quote.page %}<span class="font-semibold text-text-primary">p. {{ quote.page }}</span><span aria-hidden="true">&middot;</span>{% endif %}
+                {{ avatar(quote.member, "h-5 w-5 text-[0.6rem]") }}
+                <span>saved by <span class="font-medium text-text-primary">{{ quote.member.display_name }}</span></span>
+            </span>
+            {% if delete_form and viewer and (quote.member_id == viewer.id or viewer.is_admin) %}
+                <form method="POST" action="{{ url_for('books.delete_quote', quote_id=quote.id) }}" data-confirm="Remove this quote?">
+                    {{ delete_form.hidden_tag() }}
+                    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+                    <button type="submit" class="-mr-2 rounded-full px-2 py-2 text-xs font-medium text-text-secondary hover:bg-surface-muted hover:text-btn-danger">Remove</button>
+                </form>
+            {% endif %}
+        </figcaption>
+    </figure>
+{% endmacro %}

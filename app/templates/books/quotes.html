@@ -1,0 +1,25 @@
+{% from "_macros.html" import quote_card %}
+{% extends "base.html" %}
+{% block title %}Quotes · Spine Busters Book Club{% endblock %}
+{% block content %}
+<header class="mb-10">
+    <p class="eyebrow">The Spine Busters Book Club</p>
+    <h1 class="mt-2 font-serif text-5xl font-semibold tracking-tight text-text-primary sm:text-7xl">Favourite passages</h1>
+    <p class="mt-3 max-w-xl">Lines the club couldn't stop thinking about. Save one from any book's page.</p>
+</header>
+
+{% if quotes %}
+    <div class="gap-5 md:columns-2 lg:columns-3 [&>*]:mb-5">
+        {% for quote in quotes %}
+            {{ quote_card(quote, show_book=True, delete_form=delete_form, viewer=current_user, next_url=url_for('books.quotes')) }}
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card mx-auto max-w-xl p-10 text-center">
+        <p class="font-serif text-4xl text-accent/50" aria-hidden="true">&ldquo;</p>
+        <h2 class="font-serif text-2xl font-semibold text-text-primary">No passages yet</h2>
+        <p class="mt-2">Open any book on the shelf and save a line you loved.</p>
+        <a href="{{ url_for('books.index') }}" class="btn btn-primary mt-6">Go to the shelf</a>
+    </div>
+{% endif %}
+{% endblock content %}

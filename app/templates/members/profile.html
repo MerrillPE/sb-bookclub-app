@@ -1,4 +1,4 @@
-{% from "_macros.html" import avatar, book_cover, faceout_book, star_rating, status_badge %}
+{% from "_macros.html" import avatar, book_cover, faceout_book, star_rating, status_badge, quote_card %}
 {% extends "base.html" %}
 {% block title %}{{ member.display_name }} · Spine Busters Book Club{% endblock %}
 {% block content %}
@@ -130,4 +130,17 @@
         <p class="font-serif text-lg italic">No reviews yet.</p>
     {% endif %}
 </section>
+
+{# ---------- Saved quotes ---------- #}
+{% if quotes %}
+<section class="mt-16">
+    <div class="mb-6 flex items-baseline justify-between gap-4">
+        <h2 class="section-title">Passages {{ member.display_name }} saved</h2>
+        <p class="text-sm">{{ quotes|length }}</p>
+    </div>
+    <div class="gap-4 sm:columns-2 [&>*]:mb-4">
+        {% for quote in quotes %}{{ quote_card(quote, show_book=True) }}{% endfor %}
+    </div>
+</section>
+{% endif %}
 {% endblock content %}
