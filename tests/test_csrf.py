@@ -54,3 +54,34 @@ def test_generate_reset_requires_token(client):
     alice = make_member("alice")
     assert client.post(f"/admin/members/{alice.id}/reset").status_code == 400
     assert PasswordReset.query.count() == 0
+
+
+def test_delete_meeting_requires_token(client):
+    from datetime import datetime
+    from app.extensions import db
+    from app.models import Meeting
+    alice = make_member("alice")
+    book = make_book(alice)
+    db.session.add(Meeting(book_id=book.id, starts_at=datetime(2026, 10, 8, 19), created_by_id=alice.id))
+    db.session.commit()
+    login_without_csrf(client, alice)
+    assert client.post(f"/books/meetings/{Meeting.query.one().id}/delete").status_code == 400
+    assert Meeting.query.count() == 1
+
+
+def test_delete_quote_requires_token(client):
+    from app.extensions import db
+    from app.models import Quote
+    alice = make_member("alice")
+    db.session.add(Quote(book_id=make_book(alice).id, member_id=alice.id, text="A line."))
+    db.session.commit()
+    login_without_csrf(client, alice)
+    assert client.post(f"/books/quotes/{Quote.query.one().id}/delete").status_code == 400
+    assert Quote.query.count() == 1
+
+
+def test_save_bylaws_requires_token(client):
+    from app.models import BylawsRevision
+    login_without_csrf(client, make_member("admin", is_admin=True))
+    assert client.post("/admin/bylaws", data={"text": "# Rules\nNone.\n"}).status_code == 200  # re-rendered
+    assert BylawsRevision.query.count() == 0

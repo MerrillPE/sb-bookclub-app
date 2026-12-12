@@ -1,6 +1,6 @@
 from flask_wtf import FlaskForm
-from wtforms import StringField, DateField, SelectField, SubmitField, TextAreaField
-from wtforms.validators import DataRequired, Length, Optional, ValidationError
+from wtforms import StringField, DateField, DateTimeLocalField, SelectField, SubmitField, TextAreaField
+from wtforms.validators import DataRequired, InputRequired, Length, Optional, ValidationError
 
 from app.models import BookStatus
 
@@ -47,3 +47,18 @@ class RatingForm(FlaskForm):
 class DeleteForm(FlaskForm):
     """No fields needed -- exists purely to give the delete button a CSRF token."""
     submit = SubmitField("Delete")
+
+
+class MeetingForm(FlaskForm):
+    # Rendered as <input type="datetime-local">; the value is a naive wall-clock time in the
+    # club's timezone, stored as-is (see Meeting in app/models.py).
+    starts_at = DateTimeLocalField("Date & time", format="%Y-%m-%dT%H:%M", validators=[InputRequired()])
+    location = StringField("Where", validators=[Optional(), Length(max=200)], render_kw={"maxlength": 200})
+    notes = TextAreaField("Notes", validators=[Optional(), Length(max=500)], render_kw={"rows": 2, "maxlength": 500})
+    submit = SubmitField("Add meeting")
+
+
+class QuoteForm(FlaskForm):
+    text = TextAreaField("Passage", validators=[DataRequired(), Length(max=500)], render_kw={"rows": 3, "maxlength": 500})
+    page = StringField("Page", validators=[Optional(), Length(max=20)], render_kw={"maxlength": 20})
+    submit = SubmitField("Save quote")

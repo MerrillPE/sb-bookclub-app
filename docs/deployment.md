@@ -57,6 +57,8 @@ gcloud run deploy sb-bookclub-app \
   --allow-unauthenticated \
   --set-env-vars="SECRET_KEY=<from step 2>,SQLALCHEMY_DATABASE_URI=<from step 1>,FLASK_DEBUG=0,OPEN_LIBRARY_CONTACT=<a real contact URL or email>"
 ```
+Optionally add `CLUB_TIMEZONE=<IANA timezone, e.g. America/New_York>` if the club doesn't meet in US Pacific time (the default). It only affects which meetings count as upcoming vs. past -- meeting times themselves are stored exactly as members enter them.
+
 If your database URL or any value contains a comma, `--set-env-vars`' comma-separated `KEY=VALUE` list will misparse it — use `--set-env-vars="^:^KEY=VALUE:KEY2=VALUE2"` (custom delimiter) or an `--env-vars-file` instead.
 
 For anything beyond a first pass, consider moving `SECRET_KEY` and the database URL into [Secret Manager](https://cloud.google.com/secret-manager) and referencing them via `--set-secrets` instead of plain `--set-env-vars` — more setup, but the values won't be visible in the Cloud Run service's own config/logs to anyone with read access to it.

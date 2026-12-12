@@ -24,3 +24,7 @@ class Config:
     # "SSL connection has been closed unexpectedly". pre_ping tests each connection before use
     # and transparently reconnects instead. Harmless no-op on SQLite (local dev).
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+    # IANA timezone the club meets in. Meeting times are stored as naive wall-clock times in
+    # this zone (see Meeting in models.py); it's only used to work out "now" for upcoming/past
+    # meetings, since the production server itself runs in UTC.
+    CLUB_TIMEZONE = os.environ.get("CLUB_TIMEZONE", "America/Los_Angeles")

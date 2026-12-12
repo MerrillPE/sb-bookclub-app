@@ -1,4 +1,4 @@
-{% from "_macros.html" import form_field, score_field, status_badge, star_rating, rating_card, book_cover, avatar %}
+{% from "_macros.html" import form_field, score_field, status_badge, star_rating, rating_card, book_cover, avatar, quote_card %}
 {% extends "base.html" %}
 {% block title %}{{ book.name }} · Spine Busters Book Club{% endblock %}
 
@@ -93,11 +93,77 @@
 {% endblock hero %}
 
 {% block content %}
-{% if book.is_finished %}
+{% set pin_icon %}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 flex-none"><path fill-rule="evenodd" d="M9.69 18.933l.003.001C9.89 19.02 10 19 10 19s.11.02.308-.066l.002-.001.006-.003.018-.008a5.741 5.741 0 00.281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 103 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 002.273 1.765 11.842 11.842 0 00.976.544l.062.029.018.008.006.003zM10 11.25a2.25 2.25 0 100-4.5 2.25 2.25 0 000 4.5z" clip-rule="evenodd"/></svg>{% endset %}
 <div class="grid gap-10 lg:grid-cols-[20rem_1fr] lg:gap-14">
 
-    {# ---------- Club score ---------- #}
-    <aside class="lg:sticky lg:top-24 lg:self-start">
+    <aside class="space-y-6 lg:sticky lg:top-24 lg:self-start">
+        {# ---------- Meetings ---------- #}
+        {% set upcoming = book.upcoming_meetings %}
+        {% set past = book.meetings|reject("in", upcoming)|list %}
+        <div id="meetings" class="card scroll-mt-24 p-6">
+            <p class="eyebrow">Meetings</p>
+            {% for meeting in upcoming %}
+                <div class="mt-4 rounded-xl bg-accent-soft/70 p-4">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-accent">{{ meeting.starts_at|countdown }}</p>
+                    <p class="mt-1 font-serif text-lg font-semibold leading-snug text-text-primary">{{ meeting.starts_at|meeting_time }}</p>
+                    {% if meeting.location %}<p class="mt-1 flex items-center gap-1.5 text-sm">{{ pin_icon }}{{ meeting.location }}</p>{% endif %}
+                    {% if meeting.notes %}<p class="mt-2 text-sm leading-relaxed">{{ meeting.notes }}</p>{% endif %}
+                    <div class="mt-3 flex items-center justify-between gap-2">
+                        <a href="{{ url_for('books.meeting_ics', meeting_id=meeting.id) }}" class="btn btn-secondary px-3 py-1.5 text-xs">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path fill-rule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clip-rule="evenodd"/></svg>
+                            Add to calendar
+                        </a>
+                        {% if can_manage %}
+                            <form method="POST" action="{{ url_for('books.delete_meeting', meeting_id=meeting.id) }}" data-confirm="Remove this meeting?">
+                                {{ delete_form.hidden_tag() }}
+                                <button type="submit" class="-mr-2 rounded-full px-2 py-2 text-xs font-medium text-text-secondary hover:bg-surface-muted hover:text-btn-danger">Remove</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            {% else %}
+                <p class="mt-3 font-serif text-lg italic text-text-primary">No meeting scheduled.</p>
+                {% if not can_manage and book.picked_by %}<p class="mt-1 text-xs">{{ book.picked_by.display_name }} can set one up.</p>{% endif %}
+            {% endfor %}
+
+            {% if past %}
+                <div class="mt-5 border-t border-border-subtle pt-4">
+                    <p class="text-xs font-medium uppercase tracking-wider">Past</p>
+                    <ul class="mt-2 space-y-1.5 text-sm">
+                        {% for meeting in past|reverse %}
+                            <li class="flex items-center justify-between gap-2">
+                                <span>{{ meeting.starts_at|nice_date }}{% if meeting.location %} &middot; {{ meeting.location }}{% endif %}</span>
+                                {% if can_manage %}
+                                    <form method="POST" action="{{ url_for('books.delete_meeting', meeting_id=meeting.id) }}" data-confirm="Remove this meeting?">
+                                        {{ delete_form.hidden_tag() }}
+                                        <button type="submit" class="-my-1 -mr-2 rounded-full px-3 py-1.5 text-base leading-none text-text-secondary hover:bg-surface-muted hover:text-btn-danger" aria-label="Remove meeting on {{ meeting.starts_at|nice_date }}">&times;</button>
+                                    </form>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+
+            {% if can_manage %}
+                <details class="group mt-5 border-t border-border-subtle pt-4">
+                    <summary class="flex cursor-pointer list-none items-center justify-between py-1 text-sm font-medium text-text-primary [&::-webkit-details-marker]:hidden">
+                        Schedule a meeting
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 transition-transform group-open:rotate-45"><path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"/></svg>
+                    </summary>
+                    <form method="POST" action="{{ url_for('books.add_meeting', book_id=book.id) }}" class="mt-4">
+                        {{ meeting_form.hidden_tag() }}
+                        {{ form_field(meeting_form.starts_at) }}
+                        {{ form_field(meeting_form.location, placeholder="e.g. Maya's place") }}
+                        {{ form_field(meeting_form.notes, placeholder="Bring snacks · finish Part 2") }}
+                        <button type="submit" class="btn btn-primary w-full">Add meeting</button>
+                    </form>
+                </details>
+            {% endif %}
+        </div>
+
+        {% if book.is_finished %}
+        {# ---------- Club score ---------- #}
         <div class="card p-6">
             <p class="eyebrow">Club score</p>
             {% if book.average_rating %}
@@ -135,8 +201,11 @@
                 {% endif %}
             </div>
         </div>
+        {% endif %}
     </aside>
 
+    <div class="min-w-0">
+    {% if book.is_finished %}
     {# ---------- Reviews ---------- #}
     <section>
         <div class="mb-6 flex items-baseline justify-between gap-4">
@@ -188,25 +257,57 @@
             <p class="font-serif text-lg italic">No reviews yet &mdash; be the first.</p>
         {% endif %}
     </section>
-</div>
 
-{% elif book.status.name == "CURRENTLY_READING" %}
-    <div class="card mx-auto max-w-xl p-8 text-center">
-        <p class="eyebrow">In progress</p>
-        <p class="mt-3 font-serif text-2xl text-text-primary">The club is reading this one now.</p>
-        <p class="mt-2 text-sm">Reviews open once it's marked <span class="font-semibold text-text-primary">Finished</span> &mdash; no spoilers until then.</p>
+    {% elif book.status.name == "CURRENTLY_READING" %}
+        <div class="card p-8 text-center">
+            <p class="eyebrow">In progress</p>
+            <p class="mt-3 font-serif text-2xl text-text-primary">The club is reading this one now.</p>
+            <p class="mt-2 text-sm">Reviews open once it's marked <span class="font-semibold text-text-primary">Finished</span> &mdash; no spoilers until then.</p>
+        </div>
+    {% elif book.status.name == "TO_BE_READ" %}
+        <div class="card p-8 text-center">
+            <p class="eyebrow">On deck</p>
+            <p class="mt-3 font-serif text-2xl text-text-primary">Waiting its turn on the shelf.</p>
+            <p class="mt-2 text-sm">Reviews open once the club has finished it.</p>
+        </div>
+    {% else %}
+        <div class="card p-8 text-center">
+            <p class="eyebrow">Did not finish</p>
+            <p class="mt-3 font-serif text-2xl text-text-primary">The club set this one aside.</p>
+            <p class="mt-2 text-sm">Not every book is for every reader.</p>
+        </div>
+    {% endif %}
+
+    {# ---------- Favourite passages ---------- #}
+    <section id="quotes" class="mt-14 scroll-mt-24">
+        <div class="mb-6 flex items-baseline justify-between gap-4">
+            <h2 class="section-title">Favourite passages</h2>
+            {% if book.quotes %}<p class="text-sm">{{ book.quotes|length }} saved</p>{% endif %}
+        </div>
+
+        <details class="group card mb-6 p-5" {% if not book.quotes %}open{% endif %}>
+            <summary class="flex cursor-pointer list-none items-center justify-between font-medium text-text-primary [&::-webkit-details-marker]:hidden">
+                Save a passage you loved
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 transition-transform group-open:rotate-45"><path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"/></svg>
+            </summary>
+            <form method="POST" action="{{ url_for('books.add_quote', book_id=book.id) }}" class="mt-4">
+                {{ quote_form.hidden_tag() }}
+                {{ form_field(quote_form.text, placeholder="Copy it out exactly as it's printed…") }}
+                <div class="flex flex-wrap items-end gap-4">
+                    {{ form_field(quote_form.page, width_class="w-32", placeholder="42") }}
+                    <button type="submit" class="btn btn-primary mb-5">Save quote</button>
+                </div>
+            </form>
+        </details>
+
+        {% if book.quotes %}
+            <div class="space-y-4">
+                {% for quote in book.quotes|reverse %}{{ quote_card(quote, delete_form=delete_form, viewer=current_user) }}{% endfor %}
+            </div>
+        {% else %}
+            <p class="font-serif text-lg italic">No passages saved yet.</p>
+        {% endif %}
+    </section>
     </div>
-{% elif book.status.name == "TO_BE_READ" %}
-    <div class="card mx-auto max-w-xl p-8 text-center">
-        <p class="eyebrow">On deck</p>
-        <p class="mt-3 font-serif text-2xl text-text-primary">Waiting its turn on the shelf.</p>
-        <p class="mt-2 text-sm">Reviews open once the club has finished it.</p>
-    </div>
-{% else %}
-    <div class="card mx-auto max-w-xl p-8 text-center">
-        <p class="eyebrow">Did not finish</p>
-        <p class="mt-3 font-serif text-2xl text-text-primary">The club set this one aside.</p>
-        <p class="mt-2 text-sm">Not every book is for every reader.</p>
-    </div>
-{% endif %}
+</div>
 {% endblock content %}

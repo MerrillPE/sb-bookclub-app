@@ -27,12 +27,20 @@
                         <span class="font-serif text-xl font-semibold italic tracking-tight">Spine Busters</span>
                     </a>
                     {% if current_user.is_authenticated %}
-                        {% set on_shelf = request.endpoint in ("books.index", "books.book_detail") %}
-                        <a href="{{ url_for('books.index') }}"
-                           class="hidden sm:inline-block text-sm font-medium py-1 border-b-2 transition-colors {{ 'border-accent text-text-primary' if on_shelf else 'border-transparent text-text-secondary hover:text-text-primary' }}">The Shelf</a>
-                        {% set on_members = request.endpoint and request.endpoint.startswith("members.") %}
-                        <a href="{{ url_for('members.index') }}"
-                           class="hidden sm:inline-block text-sm font-medium py-1 border-b-2 transition-colors {{ 'border-accent text-text-primary' if on_members else 'border-transparent text-text-secondary hover:text-text-primary' }}">Members</a>
+                        {# Primary sections. Shown inline from md up; below that they live in the account menu. #}
+                        {% set nav_links = [
+                            ("books.index", "The Shelf", request.endpoint in ("books.index", "books.book_detail")),
+                            ("members.index", "Members", request.endpoint in ("members.index", "members.profile")),
+                            ("books.year_in_review", "Year in review", request.endpoint == "books.year_in_review"),
+                            ("books.quotes", "Quotes", request.endpoint == "books.quotes"),
+                            ("bylaws", "Bylaws", request.endpoint == "bylaws"),
+                        ] %}
+                        <div class="hidden md:flex items-center gap-6">
+                            {% for endpoint, label, active in nav_links %}
+                                <a href="{{ url_for(endpoint) }}"
+                                   class="text-sm font-medium py-1 border-b-2 transition-colors {{ 'border-accent text-text-primary' if active else 'border-transparent text-text-secondary hover:text-text-primary' }}">{{ label }}</a>
+                            {% endfor %}
+                        </div>
                     {% endif %}
                 </div>
                 <div class="flex items-center gap-2 sm:gap-3">
@@ -58,8 +66,11 @@
                                     <p class="text-xs">@{{ current_user.username }}{% if current_user.is_admin %} &middot; admin{% endif %}</p>
                                 </div>
                                 <div class="py-1">
-                                    <a href="{{ url_for('books.index') }}" class="block px-4 py-2.5 text-sm hover:bg-surface-muted hover:text-text-primary sm:hidden">The Shelf</a>
-                                    <a href="{{ url_for('members.index') }}" class="block px-4 py-2.5 text-sm hover:bg-surface-muted hover:text-text-primary sm:hidden">Members</a>
+                                    <div class="border-b border-border-subtle pb-1 mb-1 md:hidden">
+                                        {% for endpoint, label, active in nav_links %}
+                                            <a href="{{ url_for(endpoint) }}" class="block px-4 py-2.5 text-sm hover:bg-surface-muted hover:text-text-primary {{ 'font-medium text-text-primary' if active }}">{{ label }}</a>
+                                        {% endfor %}
+                                    </div>
                                     {% if not current_user.is_admin %}
                                         <a href="{{ url_for('members.profile', member_id=current_user.id) }}" class="block px-4 py-2.5 text-sm hover:bg-surface-muted hover:text-text-primary">Your profile</a>
                                     {% endif %}

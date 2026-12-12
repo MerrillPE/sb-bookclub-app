@@ -1,0 +1,203 @@
+{% from "_macros.html" import avatar, book_cover, book_spine, star_rating, quote_card %}
+{% extends "base.html" %}
+{% block title %}{{ review.year ~ " in review" if review else "Year in review" }} · Spine Busters Book Club{% endblock %}
+{% block content %}
+
+{% if not review %}
+    <div class="card mx-auto max-w-xl p-10 text-center">
+        <p class="eyebrow">Year in review</p>
+        <h1 class="mt-3 font-serif text-3xl font-semibold text-text-primary">Nothing to look back on yet</h1>
+        <p class="mt-2">Once the club finishes its first book, its year in review shows up here.</p>
+        <a href="{{ url_for('books.index') }}" class="btn btn-primary mt-6">Back to the shelf</a>
+    </div>
+{% else %}
+
+{# ---------- Header + year switcher ---------- #}
+<header class="mb-10">
+    <p class="eyebrow">The Spine Busters Book Club &middot; year in review</p>
+    <div class="mt-2 flex flex-wrap items-end justify-between gap-4">
+        <h1 class="font-serif text-7xl font-semibold italic leading-none tracking-tight text-text-primary sm:text-9xl">{{ review.year }}</h1>
+        {% if years|length > 1 %}
+            <nav class="flex flex-wrap gap-1.5" aria-label="Other years">
+                {% for y in years %}
+                    <a href="{{ url_for('books.year_in_review', year=y) }}"
+                       class="rounded-full px-3 py-1.5 text-sm font-medium transition-colors {{ 'bg-text-primary text-page-bg' if y == review.year else 'border border-border-strong text-text-secondary hover:text-text-primary' }}">{{ y }}</a>
+                {% endfor %}
+            </nav>
+        {% endif %}
+    </div>
+</header>
+
+<dl class="mb-14 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle sm:grid-cols-3 lg:grid-cols-5">
+    {% for label, value in [
+        ("Books finished", review.finished|length),
+        ("Set aside", review.abandoned|length),
+        ("Reviews written", review.review_count),
+        ("Club average", "%.1f"|format(review.club_avg) if review.club_avg else "–"),
+        ("Passages saved", review.quote_count),
+    ] %}
+        <div class="bg-surface px-5 py-4 {{ 'col-span-2 sm:col-span-1' if loop.last }}">
+            <dt class="text-xs font-medium uppercase tracking-wider">{{ label }}</dt>
+            <dd class="mt-1 font-serif text-3xl font-semibold text-text-primary">{{ value }}</dd>
+        </div>
+    {% endfor %}
+</dl>
+
+{# ---------- The year's shelf ---------- #}
+<section class="mb-16">
+    <h2 class="section-title mb-6">The year on the shelf</h2>
+    <div class="shelf">
+        {% for book in review.books %}{{ book_spine(book) }}{% endfor %}
+    </div>
+</section>
+
+{# ---------- Awards ---------- #}
+<section class="mb-16">
+    <h2 class="section-title mb-6">The club's awards</h2>
+    <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+
+        {% if review.most_loved %}
+            {% set top = review.most_loved[0] %}
+            <article class="card flex flex-col p-6 md:col-span-2 lg:col-span-1 lg:row-span-2">
+                <p class="eyebrow">Club favourite</p>
+                <a href="{{ url_for('books.book_detail', book_id=top.id) }}" class="group mt-5 flex flex-1 flex-col items-center text-center">
+                    <div class="w-36 rounded-[3px] shadow-book transition-transform duration-300 motion-safe:group-hover:-rotate-2">{{ book_cover(top) }}</div>
+                    <p class="mt-5 font-serif text-2xl font-semibold leading-tight text-text-primary group-hover:text-accent">{{ top.name }}</p>
+                    <p class="text-sm">{{ top.author }}</p>
+                    <div class="mt-3 flex items-center gap-2">{{ star_rating(top.average_rating, 1.2) }}<span class="font-semibold tabular-nums text-text-primary">{{ "%.1f"|format(top.average_rating) }}</span></div>
+                </a>
+                {% if review.most_loved|length > 1 %}
+                    <div class="mt-6 border-t border-border-subtle pt-4">
+                        <p class="text-xs font-medium uppercase tracking-wider">Runners-up</p>
+                        <ul class="mt-2 space-y-2">
+                            {% for book in review.most_loved[1:] %}
+                                <li class="flex items-center justify-between gap-3 text-sm">
+                                    <a href="{{ url_for('books.book_detail', book_id=book.id) }}" class="truncate font-serif font-semibold text-text-primary hover:text-accent">{{ book.name }}</a>
+                                    <span class="flex-none tabular-nums">{{ "%.1f"|format(book.average_rating) }}</span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+            </article>
+        {% endif %}
+
+        {% if review.divisive %}
+            {% set book, spread = review.divisive[0] %}
+            {% set scores = book.ratings|map(attribute="score")|list %}
+            <article class="card p-6">
+                <p class="eyebrow">Most divisive</p>
+                <a href="{{ url_for('books.book_detail', book_id=book.id) }}" class="group mt-4 flex items-center gap-4">
+                    <div class="w-14 flex-none rounded-[2px] shadow-md">{{ book_cover(book) }}</div>
+                    <div class="min-w-0">
+                        <p class="font-serif text-lg font-semibold leading-snug text-text-primary group-hover:text-accent">{{ book.name }}</p>
+                        <p class="text-sm">Scores ranged from <span class="font-semibold text-text-primary">{{ "%.1f"|format(scores|min) }}</span> to <span class="font-semibold text-text-primary">{{ "%.1f"|format(scores|max) }}</span></p>
+                    </div>
+                </a>
+            </article>
+        {% endif %}
+
+        {% if review.toughest_read %}
+            {% set book = review.toughest_read %}
+            <article class="card p-6">
+                <p class="eyebrow">Toughest read</p>
+                <a href="{{ url_for('books.book_detail', book_id=book.id) }}" class="group mt-4 flex items-center gap-4">
+                    <div class="w-14 flex-none rounded-[2px] shadow-md">{{ book_cover(book) }}</div>
+                    <div class="min-w-0">
+                        <p class="font-serif text-lg font-semibold leading-snug text-text-primary group-hover:text-accent">{{ book.name }}</p>
+                        <p class="text-sm">Lowest club score, at <span class="font-semibold text-text-primary">{{ "%.1f"|format(book.average_rating) }}</span></p>
+                    </div>
+                </a>
+            </article>
+        {% endif %}
+
+        {# Reviewer awards share one wide card -- as separate cards they left an orphan tile
+           and mostly-empty boxes next to the tall "Club favourite" card. #}
+        {% set member_awards = [] %}
+        {% if review.reviewers %}{% set _ = member_awards.append(("Most reviews", review.reviewers[0], review.reviewers[0].count ~ " reviews written")) %}{% endif %}
+        {% if review.most_generous %}{% set _ = member_awards.append(("Most generous", review.most_generous, "%.1f"|format(review.most_generous.avg) ~ " average score")) %}{% endif %}
+        {% if review.toughest_critic %}{% set _ = member_awards.append(("Toughest critic", review.toughest_critic, "%.1f"|format(review.toughest_critic.avg) ~ " average score")) %}{% endif %}
+        {% if member_awards %}
+            <article class="card p-6 md:col-span-2">
+                <p class="eyebrow">Reviewers</p>
+                <div class="mt-5 grid gap-5 {{ ['', 'sm:grid-cols-2', 'sm:grid-cols-3'][member_awards|length - 1] }}">
+                    {% for title, row, detail in member_awards %}
+                        <a href="{{ url_for('members.profile', member_id=row.member.id) }}" class="group flex items-center gap-3 sm:flex-col sm:text-center">
+                            {{ avatar(row.member, "h-14 w-14 text-xl") }}
+                            <div class="min-w-0">
+                                <p class="text-xs font-medium uppercase tracking-wider">{{ title }}</p>
+                                <p class="truncate font-serif text-lg font-semibold text-text-primary group-hover:text-accent">{{ row.member.display_name }}</p>
+                                <p class="text-sm">{{ detail }}</p>
+                            </div>
+                        </a>
+                    {% endfor %}
+                </div>
+            </article>
+        {% endif %}
+    </div>
+</section>
+
+<div class="mb-16 grid gap-10 lg:grid-cols-2">
+    {# ---------- Taste twins ---------- #}
+    <section>
+        <h2 class="section-title">Taste twins</h2>
+        <p class="mt-1 mb-5 text-sm">Each member's closest match: whose scores sat nearest theirs on books they both rated this year.</p>
+        {% if review.twins %}
+            <ul class="card divide-y divide-border-subtle">
+                {% for row in review.twins %}
+                    <li class="flex items-center gap-3 px-5 py-3.5">
+                        <div class="flex -space-x-2">{{ avatar(row.member, "h-9 w-9 text-sm") }}{{ avatar(row.twin, "h-9 w-9 text-sm") }}</div>
+                        <p class="min-w-0 flex-1 text-sm">
+                            <a href="{{ url_for('members.profile', member_id=row.member.id) }}" class="font-medium text-text-primary hover:text-accent">{{ row.member.display_name }}</a>'s
+                            closest match is
+                            <a href="{{ url_for('members.profile', member_id=row.twin.id) }}" class="font-medium text-text-primary hover:text-accent">{{ row.twin.display_name }}</a>
+                        </p>
+                        <p class="flex-none text-right text-xs">
+                            {% if row.diff == 0 %}<span class="font-semibold text-text-primary">identical</span>{% else %}within <span class="font-semibold tabular-nums text-text-primary">{{ "%.1f"|format(row.diff) }}</span>★{% endif %}
+                            <br>on {{ row.shared }} books
+                        </p>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="font-serif italic">Needs two members who've rated at least two of the same books.</p>
+        {% endif %}
+    </section>
+
+    {# ---------- Picks ---------- #}
+    <section>
+        <h2 class="section-title">Who picked what</h2>
+        <p class="mt-1 mb-5 text-sm">Books each member brought to the club this year.</p>
+        {% if review.picks %}
+            <ul class="card divide-y divide-border-subtle">
+                {% for member, count in review.picks %}
+                    <li class="flex items-center gap-3 px-5 py-3.5">
+                        {{ avatar(member, "h-9 w-9 text-sm") }}
+                        <a href="{{ url_for('members.profile', member_id=member.id) }}" class="min-w-0 flex-1 truncate text-sm font-medium text-text-primary hover:text-accent">{{ member.display_name }}</a>
+                        <div class="flex flex-none items-end gap-1.5">
+                            {% for book in review.books if book.picked_by_id == member.id %}
+                                <a href="{{ url_for('books.book_detail', book_id=book.id) }}" class="w-7 rounded-[2px] shadow-sm" title="{{ book.name }}">{{ book_cover(book) }}</a>
+                            {% endfor %}
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="font-serif italic">No picks recorded for this year.</p>
+        {% endif %}
+    </section>
+</div>
+
+{# ---------- Quote ---------- #}
+{% if review.quote %}
+<section class="mx-auto max-w-2xl">
+    <h2 class="section-title mb-5 text-center">A passage from {{ review.year }}</h2>
+    {{ quote_card(review.quote, show_book=True) }}
+    {% if review.quote_count > 1 %}
+        <p class="mt-4 text-center text-sm"><a href="{{ url_for('books.quotes') }}" class="link-quiet">See all saved passages</a></p>
+    {% endif %}
+</section>
+{% endif %}
+
+{% endif %}
+{% endblock content %}
